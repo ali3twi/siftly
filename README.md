@@ -14,7 +14,7 @@
 
 ![Siftly in use: picking Status Shipped, Amount more than 1000 and a Created date range, then switching the range to This month](https://raw.githubusercontent.com/ali3twi/siftly/main/docs/screenshots/siftly-demo.gif)
 
-Source, issues and the demo app: [github.com/ali3twi/siftly](https://github.com/ali3twi/siftly).
+**[Try the live demo](https://ali3twi.github.io/siftly/)**. Source and issues: [github.com/ali3twi/siftly](https://github.com/ali3twi/siftly).
 
 ---
 
