@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { groupTokens, isIsoDate, matchesNumber, parseNumberValue, parseQuery, serializeQuery } from './sift-query';
+import {
+  formatRangeValue,
+  groupTokens,
+  isIsoDate,
+  matchesDate,
+  matchesNumber,
+  parseDateValue,
+  parseNumberValue,
+  parseQuery,
+  serializeQuery
+} from './sift-query';
 import type { SiftFacet } from './sift.types';
 
 const facets: SiftFacet[] = [
@@ -100,5 +110,27 @@ describe('helpers', () => {
     expect(isIsoDate('2026-02-28')).toBe(true);
     expect(isIsoDate('2026-02-30')).toBe(false);
     expect(isIsoDate('28/02/2026')).toBe(false);
+  });
+
+  it('parses date comparisons and ranges', () => {
+    expect(parseDateValue('2026-03-01')).toEqual({ op: '=', value: '2026-03-01' });
+    expect(parseDateValue('>= 2026-03-01')).toEqual({ op: '>=', value: '2026-03-01' });
+    expect(parseDateValue('2026-03-31..2026-03-01')).toEqual({ op: 'between', value: '2026-03-01', to: '2026-03-31' });
+    expect(parseDateValue('2026-02-30..2026-03-01')).toBeNull();
+    expect(parseDateValue('March')).toBeNull();
+  });
+
+  it('matches dates against comparisons', () => {
+    expect(matchesDate('2026-03-15', '2026-03-01..2026-03-31')).toBe(true);
+    expect(matchesDate('2026-04-01', '2026-03-01..2026-03-31')).toBe(false);
+    expect(matchesDate('2026-03-15T10:00:00Z', '>2026-03-14')).toBe(true);
+    expect(matchesDate(new Date(2026, 2, 1), '<=2026-03-01')).toBe(true);
+    expect(matchesDate('2026-03-01', 'bad')).toBe(false);
+  });
+
+  it('formats comparisons back into values', () => {
+    expect(formatRangeValue('=', 5)).toBe('5');
+    expect(formatRangeValue('<', '2026-01-01')).toBe('<2026-01-01');
+    expect(formatRangeValue('between', 1, 9)).toBe('1..9');
   });
 });

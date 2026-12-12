@@ -1,18 +1,18 @@
 {
   "name": "siftly-search",
-  "version": "0.1.0",
-  "description": "Faceted search box for Angular: build filters as chips (field: value) with full keyboard support. A modern, dependency-free successor to VisualSearch.js.",
-  "keywords": ["angular", "search", "filter", "facets", "chips", "query-builder", "visualsearch", "autocomplete", "tokens"],
+  "version": "0.2.0",
+  "description": "Faceted search box for Angular: build filters as chips (field: value) with full keyboard support. Date and number range pickers, no runtime dependencies.",
+  "keywords": ["angular", "search", "filter", "facets", "chips", "query-builder", "date-range", "autocomplete", "tokens"],
   "license": "MIT",
   "author": "Ali Atwi",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/aliatwi1980/siftly.git",
+    "url": "git+https://github.com/ali3twi/siftly.git",
     "directory": "projects/siftly"
   },
-  "homepage": "https://github.com/aliatwi1980/siftly#readme",
+  "homepage": "https://github.com/ali3twi/siftly#readme",
   "bugs": {
-    "url": "https://github.com/aliatwi1980/siftly/issues"
+    "url": "https://github.com/ali3twi/siftly/issues"
   },
   "peerDependencies": {
     "@angular/common": "^22.0.0",

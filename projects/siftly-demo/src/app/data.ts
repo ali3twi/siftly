@@ -1,4 +1,4 @@
-import { type SiftFacet, type SiftToken, matchesNumber } from 'siftly-search';
+import { type SiftFacet, type SiftToken, matchesDate, matchesNumber } from 'siftly-search';
 
 /** Sample data for the demo only. */
 export interface Order {
@@ -110,7 +110,8 @@ export const ORDER_FACETS: SiftFacet[] = [
     type: 'date',
     group: 'Money and dates',
     color: '#475467',
-    unquoted: true
+    unquoted: true,
+    description: 'Pick a date, or a range with Between'
   }
 ];
 
@@ -128,6 +129,8 @@ export function filterOrders(orders: Order[], tokens: SiftToken[]): Order[] {
             return Object.values(o).some((field) => String(field).toLowerCase().includes(value));
           case 'amount':
             return matchesNumber(o.amount, v);
+          case 'created':
+            return matchesDate(o.created, v);
           case 'customer':
           case 'owner':
             return o[facet].toLowerCase().includes(value);

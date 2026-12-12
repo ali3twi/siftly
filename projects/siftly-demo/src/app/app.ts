@@ -34,8 +34,11 @@ export class App {
 
   constructor() {
     // Demo-only URL switches, used to capture marketing screenshots:
-    //   ?theme=dark   ?shot=facets | customer | edit
+    //   ?theme=dark   ?shot=facets | customer | component | gif
     const params = new URLSearchParams(location.search);
+    const shotMode = params.get('shot');
+    if (shotMode === 'component' || shotMode === 'gif') document.documentElement.classList.add('shot-component');
+    if (shotMode === 'gif') this.tokens.set([]);
     if (params.get('theme') === 'dark') this.theme.set('dark');
     effect(() => {
       document.documentElement.dataset['theme'] = this.theme();
@@ -44,6 +47,18 @@ export class App {
       const shot = params.get('shot');
       const s = this.hero();
       if (shot === 'facets') s.focus();
+      if (shot === 'component') {
+        // The search box alone, with the date range picker open on "Between".
+        s.startFacet('created');
+        const picker = s as unknown as {
+          rangeOp: { set(v: string): void };
+          rangeFrom: { set(v: string): void };
+          rangeTo: { set(v: string): void };
+        };
+        picker.rangeOp.set('between');
+        picker.rangeFrom.set('2026-03-01');
+        picker.rangeTo.set('2026-03-31');
+      }
       if (shot === 'customer') {
         s.startFacet('customer');
         const input = document.querySelector<HTMLInputElement>('.bench .sift-input');

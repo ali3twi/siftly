@@ -7,16 +7,14 @@
 - Signals, `OnPush`, zoneless-ready
 - Full keyboard model, ARIA combobox and screen-reader announcements
 - Sync, Promise or Observable value suggestions, debounced, with stale replies dropped
+- Date and number pickers: On, Before, After or **Between** (a range), plus quick dates like *Last 7 days*
 - `formControl` / `ngModel` support
 - Guards, validation, custom templates, CSS-variable theming, light/dark/auto
 - A pure query parser you can use on the server: `parseQuery` / `serializeQuery`
 
-A modern, from-scratch successor to the ideas in [VisualSearch.js](https://github.com/documentcloud/visualsearch).
-Query strings use the same `key: "value"` format.
+![Siftly in use: picking Status Shipped, Amount more than 1000 and a Created date range, then switching the range to This month](https://raw.githubusercontent.com/ali3twi/siftly/main/docs/screenshots/siftly-demo.gif)
 
-![Siftly filtering an orders table: chips for status Shipped and amount over 1000, with a live event log](https://raw.githubusercontent.com/aliatwi1980/siftly/main/docs/screenshots/siftly-hero-light@2x.png)
-
-Source, issues and the demo app: [github.com/aliatwi1980/siftly](https://github.com/aliatwi1980/siftly).
+Source, issues and the demo app: [github.com/ali3twi/siftly](https://github.com/ali3twi/siftly).
 
 ---
 
@@ -45,7 +43,7 @@ export class OrdersPage {
     { key: 'status', type: 'select', values: ['Open', 'Shipped', 'Cancelled'] },
     { key: 'customer', values: (term) => this.api.customers(term) }, // Promise or Observable
     { key: 'amount', type: 'number', unquoted: true },               // 100, >100, 10..20
-    { key: 'created', type: 'date' }                                 // YYYY-MM-DD + date picker
+    { key: 'created', type: 'date' }                                 // on, before, after or between two dates
   ];
 
   onSearch(e: SiftSearchEvent) {
@@ -71,6 +69,39 @@ export class OrdersPage {
 | `max`         | `number`                                   | Maximum chips of this facet. |
 | `placeholder` | `string`                                   | Placeholder while typing this facet's value. |
 | `validate`    | `(value) => string \| null`                | Return an error message to reject a value. |
+| `operators`   | `('=' \| '<' \| '>' \| '<=' \| '>=' \| 'between')[]` | `number` / `date` only: comparisons offered in the picker. Default `['=', '<', '>', 'between']`. |
+| `presets`     | `{ label, value }[] \| false`               | One-click values in the picker. Dates get Today, Last 7 days, Last 30 days, This month, This year. |
+
+## Dates and number ranges
+
+Choosing a `date` or `number` facet opens a picker under the box: pick a comparison, fill in the value,
+then press **Apply** or Enter. **Between** shows two fields (From and To). Dates also get one-click presets.
+
+![The date range picker: On, Before, After and Between, From and To dates, an Apply button and presets such as Last 7 days](https://raw.githubusercontent.com/ali3twi/siftly/main/docs/screenshots/siftly-component@2x.png)
+
+| Comparison | Date chip | Number chip | Stored value |
+|---|---|---|---|
+| On / Equals | `Created 2026-03-01` | `Amount 100` | `2026-03-01`, `100` |
+| Before / Less than | `Created Before 2026-03-01` | `Amount < 100` | `<2026-03-01`, `<100` |
+| After / More than | `Created After 2026-03-01` | `Amount > 100` | `>2026-03-01`, `>100` |
+| Between | `Created 2026-03-01 – 2026-03-31` | `Amount 500 – 2000` | `2026-03-01..2026-03-31`, `500..2000` |
+
+Users can also type these values directly, e.g. `created: 2026-03-01..2026-03-31`. Editing a chip loads it back into the picker.
+
+```ts
+facets: SiftFacet[] = [
+  { key: 'created', type: 'date' },                                     // all comparisons + presets
+  { key: 'due', type: 'date', operators: ['between'], presets: false },  // ranges only
+  { key: 'amount', type: 'number', operators: ['>=', '<=', 'between'] },
+  {
+    key: 'shipped', type: 'date',
+    presets: [{ label: 'Q1 2026', value: '2026-01-01..2026-03-31' }]   // your own presets
+  }
+];
+```
+
+Filter rows on the client with `matchesDate(row.created, token.value)` and `matchesNumber(row.amount, token.value)`.
+Every label (comparison names, From, To, Apply, presets) can be translated through the `labels` input.
 
 ## Inputs
 
@@ -193,34 +224,18 @@ Tokens: `--sift-font`, `--sift-font-size`, `--sift-height`, `--sift-radius`, `--
 ## Query helpers (no Angular needed)
 
 ```ts
-import { parseQuery, serializeQuery, groupTokens, parseNumberValue, matchesNumber } from 'siftly-search';
+import { parseQuery, serializeQuery, groupTokens, parseNumberValue, matchesNumber, parseDateValue, matchesDate } from 'siftly-search';
 
 const tokens = parseQuery('status: "On hold" amount: 10..20 urgent', { facets });
 serializeQuery(tokens, { facets });   // round-trips
 groupTokens(tokens);                  // { status: ['On hold'], amount: ['10..20'], text: ['urgent'] }
 parseNumberValue('>=5');              // { op: '>=', value: 5 }
 matchesNumber(15, '10..20');          // true
+parseDateValue('2026-03-31..2026-03-01'); // { op: 'between', value: '2026-03-01', to: '2026-03-31' }
+matchesDate('2026-03-15', '>2026-03-01'); // true (also accepts a Date or an ISO timestamp)
 ```
 
 Use them to sync filters to the URL, to build backend queries, or in Node.
-
-## Migrating from VisualSearch.js
-
-| VisualSearch.js | Siftly |
-|---|---|
-| `VS.init({ container, query })` | `<sift-search [query]="…">` |
-| `callbacks.search(query, searchCollection)` | `(search)="…"` → `$event.query`, `$event.tokens` |
-| `callbacks.facetMatches(cb)` | `[facets]` (static) |
-| `callbacks.valueMatches(category, term, cb)` | `facet.values: (term) => …` (array, Promise or Observable) |
-| `callbacks.clearSearch(actualClear)` | `[beforeClear]` guard + `(cleared)` |
-| `callbacks.removedFacet` | `(tokenRemove)` |
-| `callbacks.focus` / `blur` | `(focused)` / `(blurred)` |
-| `unquotable: [...]` | `facet.unquoted: true` |
-| `remainder: 'text'` | `remainderKey="text"` |
-| `showFacets` | `showFacetsOnFocus` |
-| `readOnly` | `readOnly` |
-| `searchBox.value()` / `value(q)` | `getQuery()` / `setQuery(q)` |
-| `searchQuery.facets()` | `getFilters()` |
 
 ## Licence
 
@@ -228,14 +243,10 @@ MIT. Free for personal and commercial use; see [LICENSE](LICENSE).
 
 Feedback shapes what comes next: please open an issue or a discussion for bugs and feature requests.
 
-Siftly contains no code from VisualSearch.js; the query format is
-compatible with it. VisualSearch.js is © 2011 Samuel Clay, DocumentCloud Inc., Investigative
-Reporters & Editors, MIT licence.
-
 ## Run the demo locally
 
 ```bash
-git clone https://github.com/aliatwi1980/siftly.git
+git clone https://github.com/ali3twi/siftly.git
 cd siftly
 npm install
 npx ng serve siftly-demo   # http://localhost:4200

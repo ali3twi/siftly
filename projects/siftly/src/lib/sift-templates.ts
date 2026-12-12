@@ -7,6 +7,8 @@ export interface SiftTokenContext {
   facet: SiftFacet | undefined;
   /** Facet label, or the free-text label for free text. */
   label: string;
+  /** The value as the default chip shows it, e.g. `After 2026-01-01` or `500 – 2000`. */
+  display: string;
   selected: boolean;
   readOnly: boolean;
   remove: () => void;

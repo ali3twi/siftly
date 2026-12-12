@@ -14,6 +14,7 @@
   --sift-border: #d3dae2;
   --sift-border-hover: #aab6c3;
   --sift-accent: #0e7c86;
+  --sift-on-accent: #ffffff;
   --sift-ring: color-mix(in srgb, var(--sift-accent) 28%, transparent);
   --sift-chip-bg: #eef2f5;
   --sift-chip-fg: var(--sift-fg);
@@ -42,6 +43,7 @@
   --sift-border: #2f3e4d;
   --sift-border-hover: #46586b;
   --sift-accent: #3fb8c2;
+    --sift-on-accent: #052a30;
   --sift-chip-bg: #223140;
   --sift-panel-bg: #1c2733;
   --sift-panel-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.6);
@@ -56,6 +58,7 @@
     --sift-border: #2f3e4d;
     --sift-border-hover: #46586b;
     --sift-accent: #3fb8c2;
+    --sift-on-accent: #052a30;
     --sift-chip-bg: #223140;
     --sift-panel-bg: #1c2733;
     --sift-panel-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.6);
@@ -291,23 +294,91 @@
 .sift-option__hint { color: var(--sift-muted); font-size: 0.8em; flex: none; }
 .sift-hit { background: var(--sift-hit); color: inherit; border-radius: 2px; font-weight: 600; }
 
-.sift-date {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 2px 8px 6px;
-  color: var(--sift-muted);
-  font-size: 0.9em;
+/* Comparison picker for number and date facets */
+.sift-range {
+  display: grid;
+  gap: 10px;
+  margin: 2px 8px 8px;
 }
-.sift-date input {
+.sift-range__ops {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  padding: 2px;
+  gap: 2px;
+  background: var(--sift-chip-bg);
+  border-radius: 8px;
+}
+.sift-seg {
+  font: inherit;
+  font-size: 0.88em;
+  color: var(--sift-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.sift-seg:hover { color: var(--sift-fg); }
+.sift-seg.is-on {
+  color: var(--sift-fg);
+  background: var(--sift-bg);
+  box-shadow: 0 1px 2px rgb(16 32 48 / 0.12);
+  font-weight: 600;
+}
+.sift-range__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sift-field { display: grid; gap: 3px; min-width: 0; }
+.sift-field__label { color: var(--sift-muted); font-size: 0.8em; }
+.sift-field__input {
   font: inherit;
   color: var(--sift-fg);
   background: var(--sift-bg);
   border: 1px solid var(--sift-border);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 5px 8px;
+  min-width: 0;
+  width: 150px;
   color-scheme: light dark;
+}
+.sift-field__input:focus-visible {
+  outline: none;
+  border-color: var(--sift-accent);
+  box-shadow: 0 0 0 3px var(--sift-ring);
+}
+.sift-range__dash { padding-bottom: 7px; color: var(--sift-muted); }
+.sift-apply {
+  font: inherit;
+  font-weight: 600;
+  color: var(--sift-on-accent);
+  background: var(--sift-accent);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.sift-apply:hover { filter: brightness(1.08); }
+.sift-range__presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.sift-preset {
+  font: inherit;
+  font-size: 0.85em;
+  color: var(--sift-fg);
+  background: transparent;
+  border: 1px solid var(--sift-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.sift-preset:hover { border-color: var(--sift-accent); color: var(--sift-accent); }
+.sift-seg:focus-visible,
+.sift-apply:focus-visible,
+.sift-preset:focus-visible {
+  outline: 2px solid var(--sift-accent);
+  outline-offset: 1px;
 }
 
 .sift-note { margin: 0; padding: 10px 8px; color: var(--sift-muted); font-size: 0.92em; }

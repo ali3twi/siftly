@@ -19,12 +19,14 @@ import { NgTemplateOutlet } from '@angular/common';
 import { type ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import {
   findFacet,
+  formatRangeValue,
   groupTokens,
-  isIsoDate,
+  parseDateValue,
   parseNumberValue,
   parseQuery,
   serializeQuery,
-  siftId
+  siftId,
+  toIsoDate
 } from './sift-query';
 import {
   SiftEmptyTemplate,
@@ -42,6 +44,8 @@ import {
   type SiftLabels,
   type SiftMatcher,
   type SiftOption,
+  type SiftPreset,
+  type SiftRangeOp,
   type SiftSearchEvent,
   type SiftSubscribable,
   type SiftToken,
@@ -50,6 +54,8 @@ import {
   type SiftValueFormat,
   siftWordStartMatcher
 } from './sift.types';
+
+const DEFAULT_RANGE_OPS: ReadonlyArray<SiftRangeOp> = ['=', '<', '>', 'between'];
 
 /** A row in the dropdown. */
 export type SiftRow =
@@ -197,6 +203,10 @@ export class SiftSearch implements ControlValueAccessor {
   protected readonly asyncOptions = signal<SiftOption[] | null>(null);
   protected readonly loading = signal(false);
   protected readonly announcement = signal('');
+  /** Picker state for `number` and `date` facets. */
+  protected readonly rangeOp = signal<SiftRangeOp>('=');
+  protected readonly rangeFrom = signal('');
+  protected readonly rangeTo = signal('');
   private readonly cvaDisabled = signal(false);
 
   readonly disabled = computed(() => this.disabledInput() || this.cvaDisabled());
@@ -214,6 +224,24 @@ export class SiftSearch implements ControlValueAccessor {
     const id = this.editing()?.id;
     const i = id ? this.tokens().findIndex((t) => t.id === id) : -1;
     return i >= 0 ? i : this.tokens().length;
+  });
+
+  /** The draft facet when it gets the comparison picker (`number` and `date`). */
+  protected readonly rangeFacet = computed(() => {
+    const f = this.draftFacet();
+    return f && (f.type === 'date' || f.type === 'number') ? f : null;
+  });
+
+  protected readonly rangeOps = computed<ReadonlyArray<SiftRangeOp>>(() => {
+    const f = this.rangeFacet();
+    return f?.operators?.length ? f.operators : DEFAULT_RANGE_OPS;
+  });
+
+  protected readonly presets = computed<ReadonlyArray<SiftPreset>>(() => {
+    const f = this.rangeFacet();
+    if (!f || f.presets === false) return [];
+    if (f.presets) return f.presets;
+    return f.type === 'date' ? this.defaultDatePresets() : [];
   });
 
   protected readonly currentPlaceholder = computed(() => {
@@ -433,6 +461,7 @@ export class SiftSearch implements ControlValueAccessor {
     this.editing.set(token);
     const facet = token.facet === this.remainderKey() ? null : findFacet(this.facets(), token.facet) ?? { key: token.facet };
     this.draftFacet.set(facet);
+    this.initRange(facet, token.value);
     this.selected.set(new Set());
     this.open.set(true);
     this.active.set(0);
@@ -527,6 +556,7 @@ export class SiftSearch implements ControlValueAccessor {
       $implicit: token,
       facet: findFacet(this.facets(), token.facet),
       label: this.facetLabel(token.facet),
+      display: this.displayValue(token),
       selected: this.selected().has(token.id),
       readOnly: this.locked(),
       remove: () => void this.removeToken(token.id),
@@ -592,7 +622,7 @@ export class SiftSearch implements ControlValueAccessor {
     this.active.set(0);
     this.textChange.emit(value);
 
-    // Typing "field:" turns the text into a field chip (VisualSearch behaviour).
+    // Typing "field:" turns the text into a field chip.
     if (!this.draftFacet()) {
       const m = /^\s*("[^"]+"|'[^']+'|[^:]+?)\s*:\s*(.*)$/.exec(value);
       if (m) {
@@ -784,6 +814,108 @@ export class SiftSearch implements ControlValueAccessor {
     }
   }
 
+  // ------------------------------------------------------ range picker
+
+  /** How a chip shows its value: `After 2026-01-01`, `500 – 2000`, `> 100`. */
+  protected displayValue(token: SiftToken): string {
+    const facet = token.facet === this.remainderKey() ? undefined : findFacet(this.facets(), token.facet);
+    if (facet?.type === 'date') {
+      const r = parseDateValue(token.value);
+      if (!r || r.op === '=') return token.value;
+      if (r.op === 'between') return `${r.value} – ${r.to}`;
+      return `${this.L().dateOps[r.op]} ${r.value}`;
+    }
+    if (facet?.type === 'number') {
+      const r = parseNumberValue(token.value);
+      if (!r || r.op === '=') return token.value;
+      if (r.op === 'between') return `${r.value} – ${r.to}`;
+      return `${r.op} ${r.value}`;
+    }
+    return token.value;
+  }
+
+  protected opLabel(op: SiftRangeOp): string {
+    return (this.rangeFacet()?.type === 'date' ? this.L().dateOps : this.L().numberOps)[op];
+  }
+
+  protected setRangeOp(op: SiftRangeOp): void {
+    this.rangeOp.set(op);
+    this.error.set(null);
+    if (op !== 'between') this.rangeTo.set('');
+  }
+
+  /** Commits what the picker holds. Focus goes back to the text input first, so the box stays open. */
+  protected async applyRange(): Promise<void> {
+    const facet = this.rangeFacet();
+    if (!facet) return;
+    const op = this.rangeOp();
+    const from = this.rangeFrom().trim();
+    const to = this.rangeTo().trim();
+    if (!from || (op === 'between' && !to)) {
+      this.error.set(op === 'between' ? this.L().invalidRange : facet.type === 'date' ? this.L().invalidDate : this.L().invalidNumber);
+      return;
+    }
+    this.focus();
+    await this.commitValue(formatRangeValue(op, from, op === 'between' ? to : undefined));
+  }
+
+  protected async applyPreset(preset: SiftPreset): Promise<void> {
+    const value = typeof preset.value === 'function' ? preset.value() : preset.value;
+    this.focus();
+    await this.commitValue(value);
+  }
+
+  protected onRangeKeydown(e: KeyboardEvent): void {
+    // Enter applies only from a value field; on a button it must press that button.
+    const inField = (e.target as HTMLElement).classList.contains('sift-field__input');
+    if (e.key === 'Enter' && inField) {
+      e.preventDefault();
+      void this.applyRange();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      this.focus();
+      this.cancelDraft();
+      this.open.set(this.showFacetsOnFocus());
+    }
+  }
+
+  /** Loads a value such as `>2026-01-01` or `10..20` into the picker. */
+  private initRange(facet: SiftFacet | null, value: string): void {
+    const ops = facet?.operators?.length ? facet.operators : DEFAULT_RANGE_OPS;
+    const r = facet?.type === 'date' ? parseDateValue(value) : facet?.type === 'number' ? parseNumberValue(value) : null;
+    if (r && ops.includes(r.op)) {
+      this.rangeOp.set(r.op);
+      this.rangeFrom.set(String(r.value));
+      this.rangeTo.set(r.to != null ? String(r.to) : '');
+    } else {
+      this.rangeOp.set(ops[0]);
+      this.rangeFrom.set('');
+      this.rangeTo.set('');
+    }
+  }
+
+  private defaultDatePresets(): SiftPreset[] {
+    const L = this.L();
+    const day = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return toIsoDate(d);
+    };
+    return [
+      { label: L.presetToday, value: () => day(0) },
+      { label: L.presetLast7, value: () => `${day(-6)}..${day(0)}` },
+      { label: L.presetLast30, value: () => `${day(-29)}..${day(0)}` },
+      {
+        label: L.presetThisMonth,
+        value: () => {
+          const now = new Date();
+          return `${toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1))}..${toIsoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))}`;
+        }
+      },
+      { label: L.presetThisYear, value: () => `${new Date().getFullYear()}-01-01..${new Date().getFullYear()}-12-31` }
+    ];
+  }
+
   protected async commitValue(value: string): Promise<void> {
     const facet = this.draftFacet();
     if (!facet) return;
@@ -799,6 +931,7 @@ export class SiftSearch implements ControlValueAccessor {
       return;
     }
     this.draftFacet.set(facet);
+    this.initRange(facet, '');
     this.setText('');
     this.error.set(null);
     this.open.set(true);
@@ -811,7 +944,7 @@ export class SiftSearch implements ControlValueAccessor {
     const facet = findFacet(this.facets(), facetKey);
     if (!facet) return null;
     if (facet.type === 'number' && !parseNumberValue(value)) return this.L().invalidNumber;
-    if (facet.type === 'date' && !isIsoDate(value)) return this.L().invalidDate;
+    if (facet.type === 'date' && !parseDateValue(value)) return this.L().invalidDate;
     if (facet.type === 'select' && Array.isArray(facet.values)) {
       const ok = facet.values.map(toOption).some((o) => o.value === value);
       if (!ok) return `Pick one of the listed values for ${facet.label ?? facet.key}.`;
@@ -864,7 +997,7 @@ export class SiftSearch implements ControlValueAccessor {
     } else {
       this.tokenAdd.emit({ token, index, tokens: next });
     }
-    this.say(`Added ${this.facetLabel(facetKey)} ${value}`);
+    this.say(`Added ${this.facetLabel(facetKey)} ${this.displayValue(token)}`);
     if (search) this.runSearch('autosearch');
     if (fromUser) {
       this.open.set(this.showFacetsOnFocus());

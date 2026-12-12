@@ -16,7 +16,9 @@ import type { SiftFacet, SiftSearchEvent, SiftToken } from './sift.types';
 class Host {
   facets: SiftFacet[] = [
     { key: 'status', label: 'Status', type: 'select', values: ['Open', 'Closed'] },
-    { key: 'amount', type: 'number' }
+    { key: 'amount', type: 'number' },
+    { key: 'created', label: 'Created', type: 'date' },
+    { key: 'due', type: 'date', operators: ['between'], presets: false }
   ];
   tokens = signal<SiftToken[]>([]);
   searches: SiftSearchEvent[] = [];
@@ -59,6 +61,105 @@ describe('SiftSearch', () => {
     await fixture.whenStable();
     expect(host.tokens().map((t) => [t.facet, t.value])).toEqual([['status', 'Open']]);
     expect(host.searches.at(-1)?.query).toBe('status: "Open"');
+  });
+
+  const q = (sel: string): HTMLElement => fixture.nativeElement.querySelector(sel);
+  const qa = (sel: string): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll(sel));
+  const click = async (el: HTMLElement) => {
+    el.click();
+    await fixture.whenStable();
+  };
+  const fill = async (el: HTMLInputElement, value: string) => {
+    el.value = value;
+    el.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  };
+
+  it('adds a date range from the Between picker and shows it as a range', async () => {
+    await type('created:');
+    const seg = qa('.sift-seg');
+    expect(seg.map((b) => b.textContent?.trim())).toEqual(['On', 'Before', 'After', 'Between']);
+    await click(seg[3]);
+    const [from, to] = qa('.sift-field__input') as HTMLInputElement[];
+    expect(from.type).toBe('date');
+    await fill(from, '2026-03-01');
+    await fill(to, '2026-03-31');
+    await click(q('.sift-apply'));
+    await fixture.whenStable();
+    expect(host.tokens().map((t) => [t.facet, t.value])).toEqual([['created', '2026-03-01..2026-03-31']]);
+    expect(q('.sift-chip__value').textContent?.trim()).toBe('2026-03-01 – 2026-03-31');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('asks for both ends of a range before applying', async () => {
+    await type('created:');
+    await click(qa('.sift-seg')[3]);
+    await fill(qa('.sift-field__input')[0] as HTMLInputElement, '2026-03-01');
+    await click(q('.sift-apply'));
+    expect(host.tokens()).toEqual([]);
+    expect(q('.sift-error').textContent).toContain('both ends');
+  });
+
+  it('uses a comparison and presets for dates', async () => {
+    await type('created:');
+    await click(qa('.sift-seg')[2]);
+    await fill(qa('.sift-field__input')[0] as HTMLInputElement, '2026-01-01');
+    await key('Enter', qa('.sift-field__input')[0]);
+    await fixture.whenStable();
+    expect(host.tokens()[0].value).toBe('>2026-01-01');
+    expect(q('.sift-chip__value').textContent?.trim()).toBe('After 2026-01-01');
+
+    await type('created:');
+    expect(qa('.sift-preset').map((b) => b.textContent?.trim())).toContain('Last 7 days');
+    await click(qa('.sift-preset')[1]);
+    await fixture.whenStable();
+    expect(host.tokens()[1].value).toMatch(/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('offers a number range and honours facet.operators and presets: false', async () => {
+    await type('amount:');
+    await click(qa('.sift-seg')[3]);
+    const [from, to] = qa('.sift-field__input') as HTMLInputElement[];
+    expect(from.type).toBe('number');
+    await fill(from, '500');
+    await fill(to, '2000');
+    await click(q('.sift-apply'));
+    await fixture.whenStable();
+    expect(host.tokens()[0].value).toBe('500..2000');
+
+    await type('due:');
+    expect(qa('.sift-seg').map((b) => b.textContent?.trim())).toEqual(['Between']);
+    expect(qa('.sift-field__input').length).toBe(2);
+    expect(qa('.sift-preset').length).toBe(0);
+  });
+
+  it('lets Enter press a comparison button instead of applying', async () => {
+    await type('created:');
+    const seg = qa('.sift-seg')[3];
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    seg.dispatchEvent(ev);
+    await fixture.whenStable();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(q('.sift-error')).toBeNull();
+    expect(host.tokens()).toEqual([]);
+  });
+
+  it('loads an edited range chip back into the picker', async () => {
+    search.addToken('created', '2026-03-01..2026-03-31');
+    await fixture.whenStable();
+    search.editToken(0);
+    await fixture.whenStable();
+    expect(q('.sift-seg.is-on').textContent?.trim()).toBe('Between');
+    const [from, to] = qa('.sift-field__input') as HTMLInputElement[];
+    expect([from.value, to.value]).toEqual(['2026-03-01', '2026-03-31']);
+  });
+
+  it('accepts typed date ranges', async () => {
+    await type('created:');
+    await type('2026-05-01..2026-05-10');
+    await key('Enter');
+    await fixture.whenStable();
+    expect(host.tokens()[0].value).toBe('2026-05-01..2026-05-10');
   });
 
   it('rejects invalid numbers', async () => {

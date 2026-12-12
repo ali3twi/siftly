@@ -20,7 +20,7 @@
         [class.is-text]="token.facet === remainderKey()"
         [class.is-custom]="!!tokenTpl()"
         [attr.data-token-id]="token.id"
-        [attr.aria-label]="facetLabel(token.facet) + ' ' + token.value"
+        [attr.aria-label]="facetLabel(token.facet) + ' ' + displayValue(token)"
         [style.order]="i * 2"
         [style.--sift-facet]="facetColor(token.facet)"
         (click)="onChipClick($event, token)"
@@ -32,13 +32,13 @@
           @if (token.facet !== remainderKey()) {
             <span class="sift-chip__key">{{ facetLabel(token.facet) }}</span>
           }
-          <span class="sift-chip__value">{{ token.value }}</span>
+          <span class="sift-chip__value">{{ displayValue(token) }}</span>
           @if (!locked()) {
             <button
               type="button"
               class="sift-chip__remove"
               tabindex="-1"
-              [attr.aria-label]="L().remove + ': ' + facetLabel(token.facet) + ' ' + token.value"
+              [attr.aria-label]="L().remove + ': ' + facetLabel(token.facet) + ' ' + displayValue(token)"
               (mousedown)="$event.preventDefault()"
               (click)="$event.stopPropagation(); removeToken(token.id)"
             >
@@ -97,11 +97,54 @@
           <span class="sift-panel__desc">{{ f.description }}</span>
         }
       </div>
-      @if (f.type === 'date') {
-        <label class="sift-date">
-          <span>Pick a date</span>
-          <input type="date" (change)="commitValue($any($event.target).value)" />
-        </label>
+      @if (rangeFacet(); as rf) {
+        <div class="sift-range" (keydown)="onRangeKeydown($event)">
+          <div class="sift-range__ops" role="radiogroup" [attr.aria-label]="(rf.label ?? rf.key) + ' comparison'">
+            @for (op of rangeOps(); track op) {
+              <button
+                type="button"
+                role="radio"
+                class="sift-seg"
+                [class.is-on]="rangeOp() === op"
+                [attr.aria-checked]="rangeOp() === op"
+                (click)="setRangeOp(op)"
+              >{{ opLabel(op) }}</button>
+            }
+          </div>
+          <div class="sift-range__fields">
+            <label class="sift-field">
+              <span class="sift-field__label">{{ rangeOp() === 'between' ? L().rangeFrom : opLabel(rangeOp()) }}</span>
+              <input
+                class="sift-field__input"
+                [type]="rf.type === 'date' ? 'date' : 'number'"
+                [value]="rangeFrom()"
+                [attr.max]="rf.type === 'date' && rangeOp() === 'between' && rangeTo() ? rangeTo() : null"
+                (input)="rangeFrom.set($any($event.target).value); error.set(null)"
+              />
+            </label>
+            @if (rangeOp() === 'between') {
+              <span class="sift-range__dash" aria-hidden="true">–</span>
+              <label class="sift-field">
+                <span class="sift-field__label">{{ L().rangeTo }}</span>
+                <input
+                  class="sift-field__input"
+                  [type]="rf.type === 'date' ? 'date' : 'number'"
+                  [value]="rangeTo()"
+                  [attr.min]="rf.type === 'date' && rangeFrom() ? rangeFrom() : null"
+                  (input)="rangeTo.set($any($event.target).value); error.set(null)"
+                />
+              </label>
+            }
+            <button type="button" class="sift-apply" (click)="applyRange()">{{ L().apply }}</button>
+          </div>
+          @if (presets().length) {
+            <div class="sift-range__presets">
+              @for (p of presets(); track p.label) {
+                <button type="button" class="sift-preset" (click)="applyPreset(p)">{{ p.label }}</button>
+              }
+            </div>
+          }
+        </div>
       }
     } @else if (rows().length) {
       <div class="sift-panel__head">{{ L().facetsHeading }}</div>
@@ -169,7 +212,7 @@
     } @else if (!rows().length && !error()) {
       @if (emptyTpl(); as t) {
         <ng-container [ngTemplateOutlet]="t.template" [ngTemplateOutletContext]="{ $implicit: text(), kind: draftFacet() ? 'value' : 'facet' }" />
-      } @else if (draftFacet()?.type !== 'date') {
+      } @else if (!rangeFacet()) {
         <p class="sift-note">{{ draftFacet() ? L().noValues : L().noFacets }}</p>
       }
     }

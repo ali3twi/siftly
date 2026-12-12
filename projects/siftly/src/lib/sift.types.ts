@@ -1,6 +1,16 @@
 /** How a facet's value is entered and validated. */
 export type SiftFacetType = 'text' | 'number' | 'date' | 'select';
 
+/** A comparison offered by `number` and `date` facets. `between` asks for a range. */
+export type SiftRangeOp = '=' | '>' | '>=' | '<' | '<=' | 'between';
+
+/** A one-click choice in a facet's picker, e.g. "Last 7 days". */
+export interface SiftPreset {
+  label: string;
+  /** The facet value to add, e.g. `2026-01-01..2026-01-31`. A function is called on click. */
+  value: string | (() => string);
+}
+
 /** A suggested value for a facet. A bare string is shorthand for `{ value }`. */
 export interface SiftOption {
   value: string;
@@ -44,7 +54,7 @@ export interface SiftFacet {
   description?: string;
   /** Any CSS colour; tints this facet's chips. */
   color?: string;
-  /** Write values without quotes in the query string (VisualSearch's `unquotable`). */
+  /** Write values without quotes in the query string. */
   unquoted?: boolean;
   /** How many chips of this facet may exist at once. Default unlimited. */
   max?: number;
@@ -52,6 +62,16 @@ export interface SiftFacet {
   placeholder?: string;
   /** Return an error message to reject a value, or `null` to accept it. */
   validate?: (value: string) => string | null;
+  /**
+   * `number` and `date` facets: the comparisons offered in the picker, in order.
+   * Default `['=', '<', '>', 'between']`. The first one is selected when the picker opens.
+   */
+  operators?: ReadonlyArray<SiftRangeOp>;
+  /**
+   * One-click choices shown in the picker. `date` facets get Today, Last 7 days,
+   * Last 30 days, This month and This year by default; pass `false` to hide them.
+   */
+  presets?: ReadonlyArray<SiftPreset> | false;
 }
 
 /** One chip in the search box. */
@@ -98,6 +118,20 @@ export interface SiftLabels {
   limitReached: string;
   invalidNumber: string;
   invalidDate: string;
+  /** Shown when Apply is pressed with one end of a range missing. */
+  invalidRange: string;
+  apply: string;
+  rangeFrom: string;
+  rangeTo: string;
+  /** Comparison names for `date` facets. */
+  dateOps: Record<SiftRangeOp, string>;
+  /** Comparison names for `number` facets. */
+  numberOps: Record<SiftRangeOp, string>;
+  presetToday: string;
+  presetLast7: string;
+  presetLast30: string;
+  presetThisMonth: string;
+  presetThisYear: string;
 }
 
 export const SIFT_DEFAULT_LABELS: SiftLabels = {
@@ -112,7 +146,18 @@ export const SIFT_DEFAULT_LABELS: SiftLabels = {
   remove: 'Remove filter',
   limitReached: 'This field can only be used {max} time(s).',
   invalidNumber: 'Enter a number, a comparison such as >100, or a range such as 10..20.',
-  invalidDate: 'Enter a date as YYYY-MM-DD, or pick one from the calendar.'
+  invalidDate: 'Enter a date as YYYY-MM-DD, a comparison such as >2026-01-01, or a range such as 2026-01-01..2026-01-31.',
+  invalidRange: 'Fill in both ends of the range.',
+  apply: 'Apply',
+  rangeFrom: 'From',
+  rangeTo: 'To',
+  dateOps: { '=': 'On', '<': 'Before', '>': 'After', '<=': 'On or before', '>=': 'On or after', between: 'Between' },
+  numberOps: { '=': 'Equals', '<': 'Less than', '>': 'More than', '<=': 'At most', '>=': 'At least', between: 'Between' },
+  presetToday: 'Today',
+  presetLast7: 'Last 7 days',
+  presetLast30: 'Last 30 days',
+  presetThisMonth: 'This month',
+  presetThisYear: 'This year'
 };
 
 /**
@@ -127,7 +172,7 @@ export type SiftValueFormat = 'tokens' | 'query';
 /** Controls matching facets and values against typed text. */
 export type SiftMatcher = (term: string, label: string) => boolean;
 
-/** Default matcher: every typed word must start a word in the label (VisualSearch behaviour). */
+/** Default matcher: every typed word must start a word in the label. */
 export const siftWordStartMatcher: SiftMatcher = (term, label) => {
   const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;

@@ -1,10 +1,10 @@
-import type { SiftFacet, SiftToken } from './sift.types';
+import type { SiftFacet, SiftRangeOp, SiftToken } from './sift.types';
 
 /**
  * Pure query-string <-> token conversion. No Angular, no DOM: safe to use on a
  * server, in a worker, or to build a URL from saved filters.
  *
- * Format (compatible with VisualSearch.js query strings):
+ * Format:
  *   status: "Open" customer: Acme "late shipment"
  * - `key: value` pairs; keys and values may be wrapped in "double" or 'single' quotes.
  * - Text not attached to a key becomes a free-text chip under `remainderKey`.
@@ -167,9 +167,18 @@ export function groupTokens(tokens: ReadonlyArray<SiftToken>): Record<string, st
 
 /** Number syntax accepted by `number` facets: `42`, `>100`, `<=5`, `10..20`. */
 export interface SiftNumberRange {
-  op: '=' | '>' | '>=' | '<' | '<=' | 'between';
+  op: SiftRangeOp;
   value: number;
   to?: number;
+}
+
+/** Date syntax accepted by `date` facets: `2026-03-01`, `>2026-03-01`, `<=2026-03-31`, `2026-03-01..2026-03-31`. */
+export interface SiftDateRange {
+  op: SiftRangeOp;
+  /** YYYY-MM-DD. For `between`, the earlier date. */
+  value: string;
+  /** YYYY-MM-DD, only for `between`: the later date. */
+  to?: string;
 }
 
 export function parseNumberValue(text: string): SiftNumberRange | null {
@@ -199,4 +208,48 @@ export function isIsoDate(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   const d = new Date(text + 'T00:00:00Z');
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(text);
+}
+
+/** Parses a `date` facet value. Ranges are returned with the earlier date first. */
+export function parseDateValue(text: string): SiftDateRange | null {
+  const t = text.trim();
+  let m = /^(\d{4}-\d{2}-\d{2})\s*\.\.\s*(\d{4}-\d{2}-\d{2})$/.exec(t);
+  if (m) {
+    if (!isIsoDate(m[1]) || !isIsoDate(m[2])) return null;
+    const [from, to] = m[1] <= m[2] ? [m[1], m[2]] : [m[2], m[1]];
+    return { op: 'between', value: from, to };
+  }
+  m = /^(>=|<=|>|<|=)?\s*(\d{4}-\d{2}-\d{2})$/.exec(t);
+  if (m && isIsoDate(m[2])) return { op: (m[1] as SiftRangeOp) ?? '=', value: m[2] };
+  return null;
+}
+
+/**
+ * Tests a date against a `date` facet value; useful for client-side filtering.
+ * Accepts a `Date` or any string starting with YYYY-MM-DD (an ISO timestamp works).
+ */
+export function matchesDate(date: Date | string, text: string): boolean {
+  const r = parseDateValue(text);
+  if (!r) return false;
+  const d = typeof date === 'string' ? date.slice(0, 10) : toIsoDate(date);
+  switch (r.op) {
+    case '=': return d === r.value;
+    case '>': return d > r.value;
+    case '>=': return d >= r.value;
+    case '<': return d < r.value;
+    case '<=': return d <= r.value;
+    case 'between': return d >= r.value && d <= r.to!;
+  }
+}
+
+/** Writes a comparison back as a facet value: `5`, `>5`, `1..9`. */
+export function formatRangeValue(op: SiftRangeOp, value: string | number, to?: string | number): string {
+  if (op === 'between') return `${value}..${to}`;
+  return op === '=' ? String(value) : `${op}${value}`;
+}
+
+/** A local calendar date as YYYY-MM-DD. */
+export function toIsoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
